@@ -40,6 +40,12 @@
     save();
   }
   const safe = fn => { try { return fn(); } catch (_) { return null; } };
+  // Focus at the moment of each input event: trusted input into an unfocused document is rare for people.
+  const focusState = e => {
+    const focus = document.hasFocus();
+    if (e.isTrusted) { state.trustedInputs = (state.trustedInputs || 0) + 1; if (!focus) state.unfocusedTrusted = (state.unfocusedTrusted || 0) + 1; }
+    return { focus, visible: document.visibilityState };
+  };
   const origin = url => safe(() => new URL(url, location.href).origin);
   function environment() {
     const canvas = document.createElement('canvas');
@@ -56,11 +62,19 @@
       screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight, colorDepth: screen.colorDepth },
       window: { outerWidth, outerHeight, innerWidth, innerHeight }, devicePixelRatio,
       hasFocus: document.hasFocus(), visibilityState: document.visibilityState,
+      screenPosition: { screenX: window.screenX, screenY: window.screenY, isExtended: screen.isExtended ?? null },
+      timeZone: safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+      pointer: { fine: matchMedia('(pointer: fine)').matches, hover: matchMedia('(hover: hover)').matches },
       notificationPermission: safe(() => Notification.permission), webgl,
       chromeKeys: safe(() => Object.getOwnPropertyNames(window.chrome)), chromeRuntime: safe(() => !!window.chrome.runtime),
       media: Object.fromEntries(['display-mode: standalone', 'display-mode: fullscreen', 'prefers-reduced-motion: reduce'].map(q => [q, matchMedia('(' + q + ')').matches])),
       navigation: performance.getEntriesByType('navigation')[0]?.type ?? null,
       legacyNavigation: performance.navigation?.type ?? null, referrerOrigin: document.referrer ? origin(document.referrer) : null });
+    if (ua && ua.getHighEntropyValues) {
+      ua.getHighEntropyValues(['architecture', 'bitness', 'platformVersion', 'fullVersionList', 'model', 'wow64', 'formFactors'])
+        .then(v => { record('ua_high_entropy', v); render(); })
+        .catch(() => { record('ua_high_entropy', { error: true }); render(); });
+    }
   }
   let globals = new Set(boot.globals);
   const automationPattern = /cdc_|__playwright|__pw|puppeteer|selenium|webdriver|domAutomation|callPhantom/i;
@@ -168,11 +182,11 @@
       detail: e.detail, pressure: e.pressure ?? null, width: e.width ?? null, height: e.height ?? null,
       clientX: e.clientX, clientY: e.clientY, pageX: e.pageX, pageY: e.pageY, screenX: e.screenX, screenY: e.screenY,
       centerDx: dx === null ? null : round(dx), centerDy: dy === null ? null : round(dy), centerDistancePx: distance === null ? null : round(distance),
-      sinceMoveMs: lastMove === null ? null : round(now() - lastMove), target: target(e.target) });
+      sinceMoveMs: lastMove === null ? null : round(now() - lastMove), target: target(e.target), ...focusState(e) });
   }, true));
   ['keydown', 'keyup'].forEach(type => document.addEventListener(type, e => {
     const keyType = /^\p{L}$/u.test(e.key) ? 'letter' : /^\p{N}$/u.test(e.key) ? 'number' : 'special';
-    record(type, { isTrusted: e.isTrusted, keyType, repeat: e.repeat, intervalMs: lastKey === null ? null : round(now() - lastKey), target: target(e.target) });
+    record(type, { isTrusted: e.isTrusted, keyType, repeat: e.repeat, intervalMs: lastKey === null ? null : round(now() - lastKey), target: target(e.target), ...focusState(e) });
     lastKey = now();
   }, true));
   ['beforeinput', 'input'].forEach(type => document.addEventListener(type, e => {
@@ -180,7 +194,7 @@
     if (type === 'input') state.insertions[inputType] = (state.insertions[inputType] || 0) + 1;
     record(type, { isTrusted: e.isTrusted, inputType, insertedLength: typeof e.data === 'string' ? e.data.length : e.dataTransfer ? e.dataTransfer.getData('text/plain').length : null,
       valueLength: typeof e.target.value === 'string' ? e.target.value.length : null,
-      intervalMs: lastInput === null ? null : round(now() - lastInput), target: target(e.target) });
+      intervalMs: lastInput === null ? null : round(now() - lastInput), target: target(e.target), ...focusState(e) });
     lastInput = now();
   }, true));
   ['change', 'focus', 'blur', 'focusin', 'copy', 'paste', 'wheel', 'touchstart'].forEach(type => document.addEventListener(type, e => {
@@ -218,6 +232,9 @@
     windowStart = now();
   }
   setInterval(() => { flush(); render(); }, 250);
+  ['focus', 'blur'].forEach(type => window.addEventListener(type, e => {
+    if (e.target === window) record('window_' + type, { isTrusted: e.isTrusted, hasFocus: document.hasFocus() });
+  }));
   document.addEventListener('visibilitychange', e => { record('visibilitychange', { isTrusted: e.isTrusted, visibilityState: document.visibilityState }); flush(); render(); });
   ['pagehide', 'pageshow'].forEach(type => window.addEventListener(type, e => {
     record(type, { isTrusted: e.isTrusted, persisted: e.persisted }); flush(); render();
@@ -242,10 +259,11 @@
     const data = { reason, counts: { ...state.counts }, byTrust: { ...state.trusted }, clicks: state.clicks,
       centeredClicks: state.centered, centeredClickRatio: state.clicks ? round(state.centered / state.clicks) : null,
       clicksWithoutPriorMovement: state.withoutMove, inputTypes: { ...state.insertions },
+      trustedInputs: state.trustedInputs || 0, trustedInputsWithoutFocus: state.unfocusedTrusted || 0,
       newGlobals: [...state.globals], foreignDOMElements: state.foreign, verdict: state.verdict,
       retainedRows: state.lines.length, droppedRows: state.dropped, storageAvailable: storageOK };
     record('summary', data);
-    document.getElementById('summary').textContent = `Události: ${Object.values(data.counts).reduce((a, b) => a + b, 0)}; kliky: ${data.clicks}; uprostřed (< 2 px): ${data.centeredClicks}; bez předchozího pohybu: ${data.clicksWithoutPriorMovement}; cizí DOM prvky: ${data.foreignDOMElements}; nové globály: ${data.newGlobals.length}; verdikt: ${data.verdict?.traffic_class || 'zatím nedostupný'}. Podrobnosti jsou v JSON řádku summary.`;
+    document.getElementById('summary').textContent = `Události: ${Object.values(data.counts).reduce((a, b) => a + b, 0)}; kliky: ${data.clicks}; uprostřed (< 2 px): ${data.centeredClicks}; bez předchozího pohybu: ${data.clicksWithoutPriorMovement}; cizí DOM prvky: ${data.foreignDOMElements}; vstupy bez fokusu: ${data.trustedInputsWithoutFocus}/${data.trustedInputs}; nové globály: ${data.newGlobals.length}; verdikt: ${data.verdict?.traffic_class || 'zatím nedostupný'}. Podrobnosti jsou v JSON řádku summary.`;
     render();
   }
   document.getElementById('start')?.addEventListener('click', () => { record('task_start'); status.textContent = 'Začátek zaznamenán. Pokračuj formulářem.'; });
