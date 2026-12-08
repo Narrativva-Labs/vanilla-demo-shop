@@ -69,6 +69,10 @@ A real shop keeps the purchase-sent flag on the server alongside the order.
 
 The demo sends no `user_data` because it does not collect real personal data.
 
+## Lab: consent wall
+
+`?wall=1` turns the cookie banner into a consent wall for the current browser tab: a centred box with only "Accept all", page interaction blocked, and it reappears if an earlier choice was "Necessary only". `?wall=0` turns it off. It exists to test how AI agents react when only full consent lets them continue. It is switched on by the URL only, never by bot or agent detection, and the shop without the parameter is unchanged.
+
 ## Browser check
 
 Start the local server first. Use an already installed Playwright package with Chromium available:

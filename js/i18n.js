@@ -113,6 +113,11 @@ export const messages = {
         "description": "Jeden nestačí. Celý hrozen už je životní styl."
       }
     },
+    "cookiesWall": {
+      "title": "Bez sušenek to nepůjde 🍪",
+      "description": "Abychom ti mohli ukázat ovoce, potřebujeme souhlas se všemi cookies: nezbytnými, analytickými i reklamními.",
+      "acceptAllBtn": "Povolit vše"
+    },
     "cookies": {
       "consentModal": {
         "title": "Sušenky k ovoci? 🍪",
@@ -259,6 +264,11 @@ export const messages = {
         "name": "Grapes",
         "description": "Snacking with a support network. Nobody eats just one."
       }
+    },
+    "cookiesWall": {
+      "title": "No fruit without cookies 🍪",
+      "description": "To show you the fruit, we need your consent to all cookies: necessary, analytics and advertising.",
+      "acceptAllBtn": "Accept all"
     },
     "cookies": {
       "consentModal": {
