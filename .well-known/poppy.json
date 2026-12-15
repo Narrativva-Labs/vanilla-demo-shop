@@ -1,0 +1,10 @@
+{
+  "protocol_version": "1.0",
+  "organization": {
+    "name": "Vanilla Fruit Shop",
+    "domain": "demoshop.frantisekbujnovsky.com"
+  },
+  "web": {
+    "browser_session_endpoint": "https://q4vtk8.demoshop.frantisekbujnovsky.com/poppy/join"
+  }
+}
