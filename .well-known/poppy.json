@@ -4,5 +4,7 @@
     "name": "Vanilla Fruit Shop",
     "domain": "demoshop.frantisekbujnovsky.com"
   },
-  "web": {}
+  "web": {
+    "browser_session_endpoint": "https://q4vtk8.demoshop.frantisekbujnovsky.com/poppy/join"
+  }
 }
